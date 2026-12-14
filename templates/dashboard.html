@@ -381,11 +381,21 @@
                                 {% endif %}
                             </td>
                             <td class="px-6 py-4 align-middle text-zinc-500 text-sm" data-sort="{{ c.last_updated }}">
+                                <div>
                                 {% if c.last_updated == "Never" %}
                                     <span data-i18n="neverUpdated">Never</span>
                                 {% else %}
                                     {{ c.last_updated }}
                                 {% endif %}
+                                </div>
+                                <div class="text-[11px] text-zinc-400 mt-0.5">
+                                    <span data-i18n="checkedShortLabel">Checked:</span>
+                                    {% if c.last_checked == "Never" %}
+                                        <span data-i18n="neverChecked">Never</span>
+                                    {% else %}
+                                        {{ c.last_checked }}
+                                    {% endif %}
+                                </div>
                             </td>
                             <td class="px-4 py-4 align-middle text-center">
                                 <button type="button" data-toggle-logs="logs-{{ loop.index }}" 
@@ -408,7 +418,7 @@
                                             <span data-i18n="activityLogFor">Activity History for</span>
                                             <span class="font-mono text-zinc-900 bg-zinc-100 px-1.5 py-0.5 rounded">{{ c.name }}</span>
                                         </span>
-                                        <span class="text-zinc-400 font-normal text-[11px]"><span data-i18n="lastUpdatedLabel">Last updated:</span> <strong class="text-zinc-600 font-medium">{{ c.last_updated }}</strong></span>
+                                        <span class="text-zinc-400 font-normal text-[11px]"><span data-i18n="lastUpdatedLabel">Last updated:</span> <strong class="text-zinc-600 font-medium">{% if c.last_updated == "Never" %}<span data-i18n="neverUpdated">Never</span>{% else %}{{ c.last_updated }}{% endif %}</strong> · <span data-i18n="lastCheckedLabel">Last checked:</span> <strong class="text-zinc-600 font-medium">{% if c.last_checked == "Never" %}<span data-i18n="neverChecked">Never</span>{% else %}{{ c.last_checked }}{% endif %}</strong></span>
                                     </div>
                                     {% if c.logs and c.logs|length > 0 %}
                                     <div class="space-y-1.5 max-h-56 overflow-y-auto pr-1">
@@ -571,6 +581,8 @@
                 btnViewLogs: "Logs",
                 activityLogFor: "Historial de actividad de",
                 lastUpdatedLabel: "Última actualización:",
+                lastCheckedLabel: "Última comprobación:",
+                checkedShortLabel: "Comprobado:",
                 noLogsRecorded: "No hay registros de actividad aún. Los eventos aparecerán aquí cuando se detecten, notifiquen o pospongan actualizaciones.",
                 badgeRunning: "En ejecución",
                 badgeExited: "Detenido",
@@ -583,6 +595,7 @@
                 fastUpdateNotice: "¡Actualización rápida detectada durante la cuarentena!",
                 notInQuarantine: "Sin cuarentena",
                 neverUpdated: "Nunca",
+                neverChecked: "Nunca",
                 poweredBy: "Desarrollado con"
             },
             en: {
@@ -659,6 +672,8 @@
                 btnViewLogs: "Logs",
                 activityLogFor: "Activity History for",
                 lastUpdatedLabel: "Last updated:",
+                lastCheckedLabel: "Last checked:",
+                checkedShortLabel: "Checked:",
                 noLogsRecorded: "No activity logs recorded yet. Events will appear here as updates are checked, notified, or postponed.",
                 badgeRunning: "Running",
                 badgeExited: "Exited",
@@ -671,6 +686,7 @@
                 fastUpdateNotice: "Fast update detected during quarantine!",
                 notInQuarantine: "Not in quarantine",
                 neverUpdated: "Never",
+                neverChecked: "Never",
                 poweredBy: "Powered by"
             }
         };

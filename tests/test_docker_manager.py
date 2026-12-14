@@ -1,5 +1,7 @@
+import logging
 from unittest.mock import MagicMock
 import pytest
+from docker.errors import APIError
 
 from docker_manager import DockerManager
 
@@ -78,6 +80,44 @@ def test_check_for_updates_no_update(mock_docker_client):
 
     result = manager.check_for_updates(mock_container)
     assert result == (None, None, None, False)
+
+
+def test_check_for_updates_403_logs_warning(mock_docker_client, caplog):
+    manager = DockerManager()
+    mock_container = MagicMock()
+    mock_container.name = "soulsync-webui"
+    mock_container.attrs = {"Config": {"Image": "soulsync/webui:latest"}}
+
+    mock_response = MagicMock()
+    mock_response.status_code = 403
+    manager.client.images.get_registry_data.side_effect = APIError(
+        "Forbidden", response=mock_response
+    )
+
+    with caplog.at_level(logging.WARNING):
+        result = manager.check_for_updates(mock_container)
+
+    assert result == (None, None, None, False)
+    assert "DISTRIBUTION=1" in caplog.text
+    assert "403" in caplog.text
+
+
+def test_check_for_updates_missing_repo_digests_logs_warning(mock_docker_client, caplog):
+    manager = DockerManager()
+    mock_container = MagicMock()
+    mock_container.name = "local_app"
+    mock_container.attrs = {"Config": {"Image": "local_app:latest"}}
+    mock_container.image.attrs = {"RepoDigests": []}
+
+    mock_registry_data = MagicMock()
+    mock_registry_data.id = "sha256:remotehash"
+    manager.client.images.get_registry_data.return_value = mock_registry_data
+
+    with caplog.at_level(logging.WARNING):
+        result = manager.check_for_updates(mock_container)
+
+    assert result == (None, None, None, False)
+    assert "no RepoDigests" in caplog.text
 
 
 def test_check_for_updates_same_version(mock_docker_client, mocker):

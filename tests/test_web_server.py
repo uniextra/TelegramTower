@@ -237,6 +237,7 @@ def test_dashboard_renders_container_logs():
     mock_config.is_in_active_hours.return_value = False
     mock_config.get_language.return_value = "en"
     mock_config.get_all_last_updated.return_value = {"test_app": "2026-11-10T08:00:00Z"}
+    mock_config.get_all_last_checked.return_value = {"test_app": "2026-12-14T15:06:00Z"}
     mock_config.get_auto_update.return_value = False
     mock_config.is_snoozed.return_value = False
     mock_config.get_all_container_logs.return_value = {
@@ -260,6 +261,8 @@ def test_dashboard_renders_container_logs():
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
         assert "test_app" in html
+        assert "2026-11-10 08:00" in html
+        assert "2026-12-14 15:06" in html
         assert "update_detected" in html
         assert "test/app:v2.0" in html
         csp = resp.headers.get("Content-Security-Policy", "")

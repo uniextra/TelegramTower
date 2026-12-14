@@ -240,6 +240,16 @@ class ConfigDB:
     def set_last_updated(self, container_name: str, timestamp: str) -> None:
         self._set_container_setting(container_name, "last_updated", timestamp)
 
+    def set_last_checked(self, container_name: str, timestamp: str) -> None:
+        self._set_container_setting(container_name, "last_checked", timestamp)
+
+    def get_all_last_checked(self) -> dict:
+        with self._connect() as conn:
+            cursor = conn.execute(
+                "SELECT container_name, value FROM container_settings WHERE key = 'last_checked'"
+            )
+            return {row[0]: row[1] for row in cursor.fetchall()}
+
     def get_all_last_updated(self) -> dict:
         with self._connect() as conn:
             cursor = conn.execute(

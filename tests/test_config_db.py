@@ -78,6 +78,15 @@ def test_container_settings_migration_and_no_collision(temp_db):
     assert all_updated["simple"] == "2026-11-02T10:00:00Z"
 
 
+def test_last_checked_storage(temp_db):
+    db = ConfigDB(temp_db)
+    assert db.get_all_last_checked() == {}
+
+    db.set_last_checked("soulsync-webui", "2026-12-14T15:06:03+00:00")
+    all_checked = db.get_all_last_checked()
+    assert all_checked == {"soulsync-webui": "2026-12-14T15:06:03+00:00"}
+
+
 def test_active_hours_logic(temp_db):
     import datetime
     db = ConfigDB(temp_db)

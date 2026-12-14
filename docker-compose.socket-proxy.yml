@@ -10,6 +10,7 @@ services:
       - EVENTS=1
       - INFO=1
       - POST=1
+      - DISTRIBUTION=1
       # Disable sensitive endpoints
       - EXEC=0
       - VOLUMES=0

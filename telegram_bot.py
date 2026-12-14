@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import datetime
 import hashlib
 import logging
 import os
@@ -477,7 +478,6 @@ class TelegramBot:
         return msg, InlineKeyboardMarkup(keyboard)
 
     def _get_active_hours_ui(self):
-        import datetime
         enabled = self.config_db.get_active_hours_enabled()
         state = self.t("enabled") if enabled else self.t("disabled")
         start = self.config_db.get_active_hours_start()
@@ -604,8 +604,6 @@ class TelegramBot:
         if not records:
             msg = self.t("quarantine_list_empty")
         else:
-            import datetime
-
             now = datetime.datetime.now(datetime.timezone.utc)
             items = []
             for r in records:
@@ -1158,7 +1156,6 @@ class TelegramBot:
                 status = self.t("success") if success else self.t("failed")
 
                 if success:
-                    import datetime
                     self.config_db.set_last_updated(container_name, datetime.datetime.now(datetime.timezone.utc).isoformat())
                     self.config_db.clear_notified_update(container_name)
                     self.pending_updates.pop(container_name, None)
@@ -1215,6 +1212,9 @@ class TelegramBot:
             new_image, remote_digest, remote_info, is_same_version = await asyncio.to_thread(
                 self.docker_manager.check_for_updates, container
             )
+            self.config_db.set_last_checked(
+                container.name, datetime.datetime.now(datetime.timezone.utc).isoformat()
+            )
 
             if new_image and remote_digest:
                 ignored_digest = self.config_db.get_ignored_update(container.name)
@@ -1241,8 +1241,6 @@ class TelegramBot:
 
                 if q_days > 0:
                     q_record = self.config_db.get_quarantine_record(container.name)
-                    import datetime
-
                     now = datetime.datetime.now(datetime.timezone.utc)
                     remote_created_at = None
                     remote_created_iso = (
@@ -1370,7 +1368,6 @@ class TelegramBot:
                             logger.info(f"Container {container.name} is already up to date, skipping auto-update notification.")
                             continue
 
-                        import datetime
                         self.config_db.set_last_updated(container.name, datetime.datetime.now(datetime.timezone.utc).isoformat())
                         msg = self.t(
                             "auto_updated_notification",

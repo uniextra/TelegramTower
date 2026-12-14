@@ -356,7 +356,19 @@ def dashboard() -> Any:
             "language": config_db.get_language(),
         }
 
+        def _format_timestamp(iso_value: Optional[str], default: str = "Never") -> str:
+            if not iso_value or not isinstance(iso_value, str):
+                return default
+            try:
+                iso_str = iso_value.replace("Z", "+00:00")
+                dt = datetime.datetime.fromisoformat(iso_str)
+                return dt.strftime("%Y-%m-%d %H:%M")
+            except Exception:
+                return iso_value
+
         last_updated_dict = config_db.get_all_last_updated()
+        last_checked_raw = config_db.get_all_last_checked()
+        last_checked_dict = last_checked_raw if isinstance(last_checked_raw, dict) else {}
         all_logs = config_db.get_all_container_logs(limit_per_container=10)
 
         data = []
@@ -365,14 +377,8 @@ def dashboard() -> Any:
             auto_update = config_db.get_auto_update(c_name)
             snoozed = config_db.is_snoozed(c_name)
 
-            last_updated_str = "Never"
-            if c_name in last_updated_dict:
-                try:
-                    iso_str = last_updated_dict[c_name].replace("Z", "+00:00")
-                    dt = datetime.datetime.fromisoformat(iso_str)
-                    last_updated_str = dt.strftime("%Y-%m-%d %H:%M")
-                except Exception:
-                    last_updated_str = last_updated_dict[c_name]
+            last_updated_str = _format_timestamp(last_updated_dict.get(c_name))
+            last_checked_str = _format_timestamp(last_checked_dict.get(c_name))
 
             q_info = None
             if c_name in q_dict:
@@ -417,6 +423,7 @@ def dashboard() -> Any:
                     "quarantine": q_info,
                     "snoozed": snoozed,
                     "last_updated": last_updated_str,
+                    "last_checked": last_checked_str,
                     "logs": formatted_logs,
                 }
             )

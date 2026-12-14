@@ -67,57 +67,62 @@ class DockerManager:
         if not image_name or ":" not in image_name:
             if ":" not in image_name:
                 image_name += ":latest"
+        if not image or not image.attrs.get("RepoDigests"):
+            logger.warning(
+                f"Skipping {container.name} ({image_name}): Local image has no RepoDigests (locally built or loaded image)."
+            )
+            return None, None, None, False
+
         try:
             registry_data = self.client.images.get_registry_data(image_name)
             remote_digest = registry_data.id
 
-            if image and image.attrs.get("RepoDigests"):
-                local_digests = image.attrs["RepoDigests"]
-                if not any(remote_digest in ld for ld in local_digests):
-                    from registry_api import RegistryFetcher
+            local_digests = image.attrs["RepoDigests"]
+            if not any(remote_digest in ld for ld in local_digests):
+                from registry_api import RegistryFetcher
 
-                    remote_info = RegistryFetcher.get_remote_image_info(image_name)
+                remote_info = RegistryFetcher.get_remote_image_info(image_name)
 
-                    is_same_version = False
-                    if remote_info:
-                        remote_labels = (
-                            remote_info.get("labels")
-                            or remote_info.get("config", {}).get("Labels", {})
-                            or {}
-                        )
-                        local_labels = image.attrs.get("Config", {}).get("Labels", {}) or {}
+                is_same_version = False
+                if remote_info:
+                    remote_labels = (
+                        remote_info.get("labels")
+                        or remote_info.get("config", {}).get("Labels", {})
+                        or {}
+                    )
+                    local_labels = image.attrs.get("Config", {}).get("Labels", {}) or {}
 
-                        # 1. Check opencontainers version label
+                    # 1. Check opencontainers version label
+                    if (
+                        "org.opencontainers.image.version" in local_labels
+                        and "org.opencontainers.image.version" in remote_labels
+                    ):
                         if (
-                            "org.opencontainers.image.version" in local_labels
-                            and "org.opencontainers.image.version" in remote_labels
+                            local_labels["org.opencontainers.image.version"]
+                            == remote_labels["org.opencontainers.image.version"]
                         ):
-                            if (
-                                local_labels["org.opencontainers.image.version"]
-                                == remote_labels["org.opencontainers.image.version"]
-                            ):
-                                is_same_version = True
-                        # 2. Check opencontainers revision (git commit hash)
-                        elif (
-                            "org.opencontainers.image.revision" in local_labels
-                            and "org.opencontainers.image.revision" in remote_labels
+                            is_same_version = True
+                    # 2. Check opencontainers revision (git commit hash)
+                    elif (
+                        "org.opencontainers.image.revision" in local_labels
+                        and "org.opencontainers.image.revision" in remote_labels
+                    ):
+                        if (
+                            local_labels["org.opencontainers.image.revision"]
+                            == remote_labels["org.opencontainers.image.revision"]
                         ):
-                            if (
-                                local_labels["org.opencontainers.image.revision"]
-                                == remote_labels["org.opencontainers.image.revision"]
-                            ):
-                                is_same_version = True
-                        # 3. Check linuxserver specific build version
-                        elif "build_version" in local_labels and "build_version" in remote_labels:
-                            if local_labels["build_version"] == remote_labels["build_version"]:
-                                is_same_version = True
+                            is_same_version = True
+                    # 3. Check linuxserver specific build version
+                    elif "build_version" in local_labels and "build_version" in remote_labels:
+                        if local_labels["build_version"] == remote_labels["build_version"]:
+                            is_same_version = True
 
-                    return image_name, remote_digest, remote_info, is_same_version
+                return image_name, remote_digest, remote_info, is_same_version
             return None, None, None, False
         except APIError as e:
             if e.response is not None and e.response.status_code == 403:
-                logger.debug(
-                    f"Skipping {container.name} ({image_name}): Access forbidden (local or private image)."
+                logger.warning(
+                    f"Skipping {container.name} ({image_name}): Access forbidden (403). If using docker-socket-proxy, ensure DISTRIBUTION=1 is enabled; otherwise verify registry credentials."
                 )
             else:
                 logger.error(f"API Error checking updates for {container.name}: {e}")
