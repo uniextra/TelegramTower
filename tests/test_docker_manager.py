@@ -265,3 +265,164 @@ def test_update_container_rollback_on_failure(mock_docker_client):
     mock_container.rename.assert_any_call("my_app_tt_backup")
     mock_container.rename.assert_any_call("my_app")
     mock_container.start.assert_called_once()
+
+
+def test_extract_bind_targets_parses_modes_and_normalizes():
+    assert DockerManager._extract_bind_targets(None) == set()
+    assert DockerManager._extract_bind_targets([]) == set()
+
+    binds = [
+        "v4_soulsync_database:/app/data",
+        "abc123def456:/app/MusicVideos:ro",
+        "/host/cfg:/config:rw,z",
+        "myvol:/app/trailing/",
+        r"C:\host\dir:/app/win:ro",
+    ]
+    assert DockerManager._extract_bind_targets(binds) == {
+        "/app/data",
+        "/app/MusicVideos",
+        "/config",
+        "/app/trailing",
+        "/app/win",
+    }
+
+
+def test_recreate_container_skips_duplicate_mounts_from_binds(mock_docker_client, mocker):
+    mocker.patch("time.sleep")
+    manager = DockerManager()
+
+    binds = [
+        "v4_soulsync_database:/app/data",
+        "abc123def456:/app/MusicVideos:ro",
+        "/host/cfg:/config:rw,z",
+    ]
+    mock_container = MagicMock()
+    mock_container.id = "mock_container_mounts_123"
+    mock_container.name = "soulsync-webui"
+    mock_container.status = "running"
+    mock_container.attrs = {
+        "Config": {"Image": "soulsync:latest", "Cmd": None, "Env": None, "Labels": {}},
+        "HostConfig": {
+            "Binds": binds,
+            "PortBindings": None,
+            "NetworkMode": "bridge",
+            "RestartPolicy": {},
+        },
+        "Mounts": [
+            {"Type": "volume", "Name": "v4_soulsync_database", "Destination": "/app/data", "RW": True},
+            {"Type": "volume", "Name": "abc123def456", "Destination": "/app/MusicVideos/", "RW": False},
+            {"Type": "bind", "Source": "/host/cfg", "Destination": "/config", "RW": True},
+            {"Type": "volume", "Name": "extra_named_vol", "Destination": "/app/extra", "RW": True},
+        ],
+        "NetworkSettings": {"Networks": {}},
+    }
+    mock_container.image.id = "sha256:old"
+    manager.client.containers.get.return_value = mock_container
+
+    new_img = MagicMock()
+    new_img.id = "sha256:new"
+    new_img.attrs = {"Config": {"Labels": {}}}
+    manager.client.images.pull.return_value = new_img
+
+    recreated = MagicMock()
+    recreated.id = "new_id"
+    recreated.name = "soulsync-webui"
+    recreated.status = "running"
+    manager.client.containers.run.return_value = recreated
+
+    success, msg_key, _ = manager.update_container("mock_container_mounts_123")
+    assert success is True
+    assert msg_key == "update_success"
+
+    manager.client.containers.run.assert_called_once()
+    run_kwargs = manager.client.containers.run.call_args[1]
+    assert run_kwargs["volumes"] == binds
+    assert len(run_kwargs["mounts"]) == 1
+    assert run_kwargs["mounts"][0]["Target"] == "/app/extra"
+    assert run_kwargs["mounts"][0]["Source"] == "extra_named_vol"
+
+
+def test_recreate_container_omits_mounts_when_all_covered_by_binds(mock_docker_client):
+    manager = DockerManager()
+    binds = ["dockhand_data:/app/data"]
+    mock_container = MagicMock()
+    mock_container.id = "mock_container_dockhand"
+    mock_container.name = "dockhand"
+    mock_container.status = "stopped"
+    mock_container.attrs = {
+        "Config": {"Image": "dockhand:latest", "Cmd": None, "Env": None, "Labels": {}},
+        "HostConfig": {
+            "Binds": binds,
+            "PortBindings": None,
+            "NetworkMode": "bridge",
+            "RestartPolicy": {},
+        },
+        "Mounts": [
+            {"Type": "volume", "Name": "dockhand_data", "Destination": "/app/data", "RW": True},
+        ],
+        "NetworkSettings": {"Networks": {}},
+    }
+    mock_container.image.id = "sha256:old"
+    manager.client.containers.get.return_value = mock_container
+
+    new_img = MagicMock()
+    new_img.id = "sha256:new"
+    new_img.attrs = {"Config": {"Labels": {}}}
+    manager.client.images.pull.return_value = new_img
+
+    recreated = MagicMock()
+    recreated.id = "new_dockhand"
+    recreated.name = "dockhand"
+    manager.client.containers.create.return_value = recreated
+
+    success, msg_key, _ = manager.update_container("mock_container_dockhand")
+    assert success is True
+    assert msg_key == "update_success"
+
+    create_kwargs = manager.client.containers.create.call_args[1]
+    assert create_kwargs["volumes"] == binds
+    assert "mounts" not in create_kwargs
+
+
+def test_recreate_container_preserves_mounts_when_binds_is_none(mock_docker_client):
+    manager = DockerManager()
+    mock_container = MagicMock()
+    mock_container.id = "mock_container_none_binds"
+    mock_container.name = "only_mounts_app"
+    mock_container.status = "stopped"
+    mock_container.attrs = {
+        "Config": {"Image": "app:latest", "Cmd": None, "Env": None, "Labels": {}},
+        "HostConfig": {
+            "Binds": None,
+            "PortBindings": None,
+            "NetworkMode": "bridge",
+            "RestartPolicy": {},
+        },
+        "Mounts": [
+            {"Type": "volume", "Name": "app_vol", "Destination": "/app/data", "RW": False},
+        ],
+        "NetworkSettings": {"Networks": {}},
+    }
+    mock_container.image.id = "sha256:old"
+    manager.client.containers.get.return_value = mock_container
+
+    new_img = MagicMock()
+    new_img.id = "sha256:new"
+    new_img.attrs = {"Config": {"Labels": {}}}
+    manager.client.images.pull.return_value = new_img
+
+    recreated = MagicMock()
+    recreated.id = "new_only_mounts"
+    recreated.name = "only_mounts_app"
+    manager.client.containers.create.return_value = recreated
+
+    success, msg_key, _ = manager.update_container("mock_container_none_binds")
+    assert success is True
+    assert msg_key == "update_success"
+
+    create_kwargs = manager.client.containers.create.call_args[1]
+    assert create_kwargs["volumes"] is None
+    assert len(create_kwargs["mounts"]) == 1
+    assert create_kwargs["mounts"][0]["Target"] == "/app/data"
+    assert create_kwargs["mounts"][0]["Source"] == "app_vol"
+    assert create_kwargs["mounts"][0]["ReadOnly"] is True

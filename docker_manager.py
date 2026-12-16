@@ -1,8 +1,9 @@
 import logging
 import os
+import posixpath
 import threading
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import docker
 import docker.types
@@ -150,6 +151,31 @@ class DockerManager:
             logger.error(f"Error finding dependents for {parent_container.name}: {e}")
         return dependents
 
+    @staticmethod
+    def _extract_bind_targets(binds: Optional[List[str]]) -> Set[str]:
+        """Extracts normalized container target paths from Docker HostConfig.Binds entries."""
+        if not binds:
+            return set()
+        targets: Set[str] = set()
+        for bind in binds:
+            if not isinstance(bind, str) or not bind:
+                continue
+            rest = bind[2:] if len(bind) >= 2 and bind[0].isalpha() and bind[1] == ":" else bind
+            parts = rest.split(":")
+            if len(parts) < 2:
+                continue
+            target = ""
+            if parts[1].startswith("/"):
+                target = parts[1]
+            else:
+                for part in reversed(parts[1:]):
+                    if part.startswith("/"):
+                        target = part
+                        break
+            if target:
+                targets.add(posixpath.normpath(target))
+        return targets
+
     def _recreate_single_container(
         self,
         container: Container,
@@ -237,10 +263,14 @@ class DockerManager:
                 if val is not None:
                     kwargs[key] = val
 
-            # Preserve named volumes
+            # Preserve named volumes without duplicating destinations already in HostConfig.Binds
+            seen_targets = self._extract_bind_targets(host_config.get("Binds"))
             mounts = []
             for m in container.attrs.get("Mounts", []):
-                if m.get("Type") == "volume" and m.get("Name"):
+                if m.get("Type") == "volume" and m.get("Name") and m.get("Destination"):
+                    dest = posixpath.normpath(m["Destination"])
+                    if dest in seen_targets:
+                        continue
                     try:
                         mounts.append(
                             docker.types.Mount(
@@ -250,6 +280,7 @@ class DockerManager:
                                 read_only=not m.get("RW", True),
                             )
                         )
+                        seen_targets.add(dest)
                     except Exception:
                         pass
             if mounts:
